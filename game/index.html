@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>HOOF RUSH: DOWNHILL DERBY</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1c130a;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff;
+    -webkit-user-select: none; user-select: none; touch-action: none; }
+  #game { position: fixed; inset: 0; display: block; outline: none; }
+  .hidden { display: none !important; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  /* hide the in-game HUD behind menu / select / how-to overlays */
+  body[data-state="MENU"] #hud, body[data-state="SELECT"] #hud, body[data-state="HOWTO"] #hud,
+  body[data-state="MENU"] #fps, body[data-state="SELECT"] #fps, body[data-state="HOWTO"] #fps,
+  body[data-state="MENU"] #muteBtn, body[data-state="SELECT"] #muteBtn, body[data-state="HOWTO"] #muteBtn { display: none; }
+  .hudTop { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .hudBox { background: rgba(20,14,8,0.62); border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 10px; padding: 6px 12px; backdrop-filter: blur(2px); }
+  #hudPos { font-size: 30px; font-weight: 900; line-height: 1; color: #ffd23e;
+    text-shadow: 0 2px 0 rgba(0,0,0,0.5); }
+  #hudPosSub { font-size: 11px; opacity: 0.85; letter-spacing: 1px; }
+  #hudTime { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #hudDist { font-size: 12px; opacity: 0.9; font-variant-numeric: tabular-nums; }
+  #minimap { width: 190px; height: 64px; background: rgba(20,14,8,0.55);
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; }
+  .hudBottom { position: absolute; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+  body.racing .hudBottom { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  @media (max-width: 560px) {
+    body.racing .hudBottom { bottom: calc(132px + env(safe-area-inset-bottom)); }
+    #hudPos { font-size: 22px; } #hudTime { font-size: 16px; }
+    #minimap { width: 130px; height: 48px; }
+  }
+  #hudSpeed { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  #hudSpeedSub { font-size: 11px; opacity: 0.85; }
+  .midBox { background: rgba(20,14,8,0.62); border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 10px; padding: 8px 12px; width: min(560px, 46%); }
+  @media (max-width: 560px) { .midBox { width: 52%; padding: 6px 8px; } }
+  #zoneRow { font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #ffd23e;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .barRow { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+  .barLabel { font-size: 10px; letter-spacing: 1px; opacity: 0.85; width: 52px; flex: none; }
+  .bar { flex: 1; height: 10px; background: rgba(255,255,255,0.18); border-radius: 5px; overflow: hidden; }
+  .bar .fill { height: 100%; background: #7ec850; border-radius: 5px; transition: width 0.1s linear; }
+  .bar .fill.low { background: #ff5a2e; }
+  #draftBar .fill { background: #ffd23e; }
+  #draftBar.full .fill { background: #ffb400; box-shadow: 0 0 8px #ffd23e; }
+  .ability { pointer-events: auto; cursor: pointer; margin-top: 6px; width: 100%;
+    padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(255,255,255,0.12); color: #fff; font-weight: 800; font-size: 13px;
+    letter-spacing: 0.5px; text-align: center; }
+  .ability.ready { background: #e8a81c; color: #241a05; border-color: #ffd23e; }
+  .ability.active { background: #ff5a2e; color: #fff; }
+  .ability.cd { opacity: 0.55; }
+
+  /* zone toast + hit text + hints */
+  #zoneToast { position: fixed; top: 22%; left: 50%; transform: translate(-50%, -12px);
+    text-align: center; opacity: 0; transition: opacity 0.3s, transform 0.3s; z-index: 6; pointer-events: none; }
+  #zoneToast.show { opacity: 1; transform: translate(-50%, 0); }
+  #zoneToast b { display: block; font-size: 34px; letter-spacing: 4px; color: #ffd23e;
+    text-shadow: 0 3px 0 rgba(0,0,0,0.55), 0 0 24px rgba(255,180,0,0.5); }
+  #zoneToast span { font-size: 14px; opacity: 0.95; text-shadow: 0 2px 4px rgba(0,0,0,0.7); }
+  #hitText { position: fixed; top: 38%; left: 50%; transform: translate(-50%, 0) scale(0.8);
+    font-size: 34px; font-weight: 900; color: #ff3b2e; opacity: 0; z-index: 6; pointer-events: none;
+    text-shadow: 0 3px 0 rgba(0,0,0,0.6); transition: opacity 0.15s, transform 0.15s; }
+  #hitText.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  #noInputHint { position: fixed; top: 52%; left: 50%; transform: translateX(-50%);
+    background: rgba(20,14,8,0.85); border: 1px solid #ffd23e; color: #ffd23e;
+    padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 14px;
+    opacity: 0; z-index: 6; pointer-events: none; text-align: center; max-width: 90vw; }
+  #noInputHint.show { opacity: 1; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.45; } }
+  #fps { position: fixed; right: 8px; bottom: 4px; font-size: 10px; opacity: 0.5; z-index: 5; pointer-events: none; }
+  #muteBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(210px + env(safe-area-inset-right));
+    z-index: 7; background: rgba(20,14,8,0.6); border: 1px solid rgba(255,255,255,0.2); color: #fff;
+    border-radius: 8px; padding: 6px 9px; font-size: 15px; cursor: pointer; }
+  @media (max-width: 560px) { #muteBtn { right: calc(150px + env(safe-area-inset-right)); } }
+
+  /* ---------- touch bar (always visible while racing, all devices) ---------- */
+  #touchBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; display: none;
+    padding: 8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
+  body.racing #touchBar { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+  .tGroup { display: flex; gap: 8px; }
+  .tBtn { min-width: 56px; min-height: 56px; padding: 10px 14px; border-radius: 12px;
+    border: 2px solid rgba(255,255,255,0.35); background: rgba(20,14,8,0.65); color: #fff;
+    font-weight: 900; font-size: 14px; cursor: pointer; touch-action: none; }
+  .tBtn.active { background: rgba(255,210,62,0.85); color: #241a05; }
+  #gasBtn { min-width: 150px; min-height: 64px; font-size: 17px; background: rgba(232,168,28,0.85); color: #241a05; border-color: #ffd23e; }
+  #gasBtn.active { background: #ffd23e; }
+  @media (max-width: 560px) {
+    #touchBar { flex-wrap: wrap; }
+    #gasBtn { min-width: 104px; min-height: 52px; font-size: 14px; }
+    .tBtn { min-width: 44px; min-height: 48px; font-size: 11px; padding: 6px 8px; }
+  }
+
+  /* ---------- overlays ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: safe center; gap: 14px; padding: 20px;
+    background: linear-gradient(180deg, rgba(28,19,10,0.55), rgba(28,19,10,0.82)); overflow-y: auto; }
+  .logo { font-size: clamp(30px, 6vw, 58px); font-weight: 900; letter-spacing: 2px; text-align: center;
+    color: #ffd23e; text-shadow: 0 4px 0 rgba(0,0,0,0.5), 0 0 32px rgba(255,180,0,0.4); line-height: 1.05; }
+  .logo small { display: block; font-size: clamp(13px, 2.4vw, 20px); letter-spacing: 6px; color: #fff; }
+  .sub { font-size: 14px; opacity: 0.9; text-align: center; max-width: 560px; }
+  #menuHorses { display: flex; gap: 6px; align-items: flex-end; }
+  #menuHorses img { height: clamp(70px, 14vh, 130px); }
+  .bigBtn { pointer-events: auto; cursor: pointer; padding: 14px 42px; border-radius: 14px;
+    border: 2px solid #ffd23e; background: #e8a81c; color: #241a05; font-weight: 900;
+    font-size: 19px; letter-spacing: 1px; }
+  .bigBtn:hover { background: #ffd23e; }
+  .ghostBtn { pointer-events: auto; cursor: pointer; padding: 10px 22px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.1); color: #fff;
+    font-weight: 700; font-size: 15px; }
+  .rowBtns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  #horseCards { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; max-width: 1100px; }
+  .horseCard { width: 230px; background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.15);
+    border-radius: 14px; padding: 12px; cursor: pointer; text-align: center; }
+  .horseCard.sel { border-color: #ffd23e; background: rgba(255,210,62,0.14); box-shadow: 0 0 18px rgba(255,210,62,0.35); }
+  .horseCard img { height: 110px; }
+  .hcName { font-size: 19px; font-weight: 900; }
+  .hcTitle { font-size: 12px; opacity: 0.8; letter-spacing: 2px; text-transform: uppercase; }
+  .hcStats { margin: 8px 0; text-align: left; }
+  .stat { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  .stat span { font-size: 10px; width: 26px; opacity: 0.8; }
+  .bars i { display: inline-block; width: 14px; height: 8px; margin-right: 2px; border-radius: 2px; background: rgba(255,255,255,0.2); }
+  .bars i.on { background: #ffd23e; }
+  .hcAbility { font-size: 12px; font-weight: 800; color: #ffd23e; margin: 4px 0; }
+  .hcAbility span { display: block; font-weight: 400; color: #fff; opacity: 0.85; font-size: 11px; }
+  .hcDesc { font-size: 11px; opacity: 0.8; line-height: 1.35; }
+  #diffRow { display: flex; gap: 8px; }
+  .diffBtn { padding: 9px 18px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.08); color: #fff; font-weight: 800; cursor: pointer; }
+  .diffBtn.sel { background: #e8a81c; color: #241a05; border-color: #ffd23e; }
+  #countdown { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    font-size: clamp(80px, 18vw, 170px); font-weight: 900; color: #ffd23e; pointer-events: none;
+    text-shadow: 0 6px 0 rgba(0,0,0,0.5); }
+  .resRow { display: flex; justify-content: space-between; gap: 24px; width: min(520px, 92vw);
+    padding: 8px 14px; border-radius: 8px; background: rgba(255,255,255,0.07); font-size: 15px; }
+  .resRow.me { background: rgba(255,210,62,0.2); border: 1px solid #ffd23e; font-weight: 800; }
+  #resTitle { font-size: clamp(26px, 5vw, 44px); font-weight: 900; color: #ffd23e; text-align: center; }
+  #resBest { font-size: 14px; opacity: 0.9; }
+  .howtoBox { max-width: 560px; background: rgba(255,255,255,0.07); border-radius: 12px; padding: 16px 20px;
+    font-size: 14px; line-height: 1.6; }
+  .howtoBox b { color: #ffd23e; }
+  #loading { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: #1c130a; font-size: 16px; padding: 20px; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hudTop">
+    <div class="hudBox">
+      <div id="hudPos">—</div>
+      <div id="hudPosSub">POSISI · LAP 1/1</div>
+      <div id="hudTime">0:00.0</div>
+      <div id="hudDist">0 / 6000 m</div>
+    </div>
+    <canvas id="minimap" width="190" height="64"></canvas>
+  </div>
+  <div class="hudBottom">
+    <div class="hudBox">
+      <div id="hudSpeed">0 km/h</div>
+      <div id="hudSpeedSub">KECEPATAN</div>
+    </div>
+    <div class="midBox">
+      <div id="zoneRow">GREEN VALLEY</div>
+      <div class="barRow"><span class="barLabel">STAMINA</span><div class="bar"><div class="fill" id="staminaFill" style="width:100%"></div></div></div>
+      <div class="barRow"><span class="barLabel">DRAFT</span><div class="bar" id="draftBar"><div class="fill" id="draftFill" style="width:0%"></div></div></div>
+      <button class="ability" id="abilityBtn" data-act="ability">⚡ ABILITY [E]</button>
+    </div>
+  </div>
+</div>
+
+<div id="zoneToast"></div>
+<div id="hitText"></div>
+<div id="noInputHint">🐴 Kuda belum jalan — klik area game dulu, lalu TAHAN W / ↑ atau tahan tombol TAHAN GAS</div>
+<div id="fps"></div>
+<button id="muteBtn">🔊</button>
+
+<!-- touch bar -->
+<div id="touchBar">
+  <div class="tGroup">
+    <button class="tBtn" data-act="jump">⤒ LOMPAT</button>
+    <button class="tBtn" data-act="sprint">💨 SPRINT</button>
+    <button class="tBtn" data-act="ability">⚡ ABILITY</button>
+  </div>
+  <button class="tBtn" id="gasBtn" data-act="gas">🐎 TAHAN GAS</button>
+</div>
+
+<!-- menu -->
+<div class="overlay" id="menu">
+  <div class="logo">HOOF RUSH<small>DOWNHILL DERBY</small></div>
+  <div class="sub">Balap kuda menuruni WILD MOUNTAIN — 6.000 m, 4 zona, 1 pemain vs 3 AI. Tahan gas, lompat rintangan, dan jadilah yang pertama melewati garis finis!</div>
+  <div id="menuHorses"></div>
+  <div class="rowBtns">
+    <button class="bigBtn" id="playBtn">▶ MAIN</button>
+    <button class="ghostBtn" id="howtoBtn">❓ Cara Main</button>
+  </div>
+  <div class="sub" style="font-size:12px; opacity:0.7">W/↑ = gas (tahan) · Space = lompat · Shift = sprint · E = ability · P = pause · R = restart · M = mute</div>
+</div>
+
+<!-- character select -->
+<div class="overlay hidden" id="select">
+  <div class="logo" style="font-size:34px">PILIH KUDAMU</div>
+  <div id="horseCards"></div>
+  <div id="diffRow"></div>
+  <div class="rowBtns">
+    <button class="bigBtn" id="startBtn">🏁 START RACE</button>
+    <button class="ghostBtn" id="backBtn">← Kembali</button>
+  </div>
+</div>
+
+<!-- countdown -->
+<div id="countdown" class="hidden"></div>
+
+<!-- results -->
+<div class="overlay hidden" id="results">
+  <div id="resTitle">FINISH!</div>
+  <div id="resRows"></div>
+  <div id="resBest"></div>
+  <div class="rowBtns">
+    <button class="bigBtn" id="againBtn">🔄 BALAP LAGI</button>
+    <button class="ghostBtn" id="menuBtn">Menu</button>
+  </div>
+</div>
+
+<!-- pause -->
+<div class="overlay hidden" id="pauseOv">
+  <div class="logo" style="font-size:34px">⏸ JEDA</div>
+  <div class="rowBtns">
+    <button class="bigBtn" id="resumeBtn">▶ Lanjut</button>
+    <button class="ghostBtn" id="quitBtn">Menu</button>
+  </div>
+</div>
+
+<!-- how to play -->
+<div class="overlay hidden" id="howto">
+  <div class="logo" style="font-size:34px">CARA MAIN</div>
+  <div class="howtoBox">
+    <b>🐎 TAHAN GAS (W / ↑ atau tombol TAHAN GAS)</b> — kuda HANYA jalan saat gas ditekan. Lepas gas = kuda berhenti total.<br>
+    <b>⤒ LOMPAT (Space)</b> — lompat batu, batang kayu, dan pagar. Jurang WAJIB dilompat — kalau jatuh, kudamu merangkak keluar pelan-pelan.<br>
+    <b>💨 SPRINT (Shift)</b> — lebih cepat, tapi stamina terkuras. Stamina pulih saat tidak sprint.<br>
+    <b>⚡ ABILITY (E)</b> — jurus tiap kuda: Cepat = Redline Burst, Tangguh = Iron Will (kebal tabrakan), Gesit = Flash Step (dash), Mantep = Perfect Rhythm (otomatis setelah 5 detik gallop mulus).<br>
+    <b>🌬 DRAFTING</b> — berlari tepat di belakang lawan mengisi meter Draft; kalau penuh, kecepatanmu +12%.<br>
+    <b>🏁 FINISH</b> — 6.000 m menuruni WILD MOUNTAIN lewat 4 zona: Green Valley → Dark Forest → Rocky Canyon → Final Descent. Jembatan kayu di ngarai, ramp besar di turunan akhir!<br>
+    <b>P</b> jeda · <b>R</b> restart · <b>M</b> mute.
+  </div>
+  <button class="ghostBtn" id="howtoBack">← Kembali</button>
+</div>
+
+<div id="loading">🐎 Memuat HOOF RUSH…</div>
+
+<script src="src/config.js"></script>
+<script src="src/random.js"></script>
+<script src="src/world.js"></script>
+<script src="src/sim.js"></script>
+<script src="src/render.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/input.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
