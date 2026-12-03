@@ -1,0 +1,79 @@
+# HOOF RUSH: DOWNHILL DERBY — CI (v4 side-view)
+# Inspired by godotengine/godot .github/workflows/static_checks.yml:
+# every push / PR runs the same gates the game must pass before upload.
+#  - static checks: syntax, make.fun size limits, zero external URLs
+#  - node logic tests: 20 self-tests, skilled-bot times, AI times per
+#    difficulty, 120 Hz determinism, interpolation bound
+#  - headless playtest: full race in Chromium, no stalls, zero console
+#    errors, screenshots incl. 5-frame burst (smoothness proof)
+# Screenshots from the playtest are uploaded as an artifact for review.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  static-checks:
+    name: Static checks + node tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Syntax check (node --check)
+        run: |
+          for f in game/src/*.js; do node --check "$f"; done
+
+      - name: make.fun size limits
+        run: |
+          INDEX_B=$(stat -c%s game/index.html)
+          GAME_B=$(du -sb game | cut -f1)
+          echo "game/index.html: $INDEX_B bytes (limit 1048576)"
+          echo "game/ total: $GAME_B bytes (limit 50331648)"
+          [ "$INDEX_B" -le 1048576 ] || { echo "FAIL: index.html over 1 MiB"; exit 1; }
+          [ "$GAME_B" -le 50331648 ] || { echo "FAIL: game/ over 48 MiB"; exit 1; }
+
+      - name: Zero external URLs (offline rule)
+        run: |
+          if grep -rInE 'https?://|src="http|href="http|url\(http' game/ ; then
+            echo "FAIL: external URL found in game/ (must be fully offline)"
+            exit 1
+          fi
+          echo "OK: no external URLs in game/"
+
+      - name: Node logic tests
+        run: node tests/hoof-test.js
+
+  playtest:
+    name: Headless playtest
+    runs-on: ubuntu-latest
+    needs: static-checks
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright + Chromium
+        run: |
+          pip install playwright
+          playwright install chromium
+          sudo playwright install-deps chromium
+
+      - name: Headless playtest (full race)
+        run: python tests/playtest-v4.py
+
+      - name: Upload playtest screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playtest-screenshots
+          path: screenshots-v4/
+          if-no-files-found: error
