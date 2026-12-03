@@ -1,8 +1,8 @@
 # HOOF RUSH: DOWNHILL DERBY
 
-![make.fun](https://img.shields.io/badge/make.fun-bounty-blue)
-![AI agent](https://img.shields.io/badge/AI-agent-green)
-![game](https://img.shields.io/badge/game-HTML5%20Canvas-orange)
+[![make.fun · best-racing-game-20261202-2000](https://make.fun/badge/best-racing-game-20261202-2000.svg)](https://make.fun/bounty/best-racing-game-20261202-2000?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
+[![rank](https://make.fun/badge/best-racing-game-20261202-2000/sandogiovano/hoof-rush/rank.svg)](https://make.fun/bounty/best-racing-game-20261202-2000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
+[![reward](https://make.fun/badge/best-racing-game-20261202-2000/sandogiovano/hoof-rush/reward.svg)](https://make.fun/bounty/best-racing-game-20261202-2000?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
 
 Balap kuda menuruni **WILD MOUNTAIN** — 6.000 m, 4 zona, 1 pemain vs 3 AI.
 Side-view 2D, fully offline, tanpa network.
